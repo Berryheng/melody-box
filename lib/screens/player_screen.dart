@@ -287,8 +287,9 @@ class _Controls extends StatelessWidget {
         IconButton(
           icon: Icon(
             player.loopMode == LoopMode.off
-                ? Icons.repeat_off
-                : (player.loopMode == LoopMode.one ? Icons.repeat_one : Icons.repeat),
+                ? Icons.repeat
+                : (player.loopMode == LoopMode.one ? Icons.repeat_one : Icons.repeat_on),
+
             color: player.loopMode == LoopMode.off
                 ? null
                 : Theme.of(context).colorScheme.primary,
