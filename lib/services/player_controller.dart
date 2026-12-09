@@ -314,7 +314,7 @@ class PlayerController extends ChangeNotifier {
       library.eqGains =
           _eqParams!.bands.map((b) => b.gain).toList();
     }
-    await _persist();
+    _persist();
   }
 
   void _persist() {
