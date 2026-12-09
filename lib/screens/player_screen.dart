@@ -371,7 +371,6 @@ class _LyricsViewState extends State<LyricsView> {
       controller: _scroll,
       itemCount: _lines.length,
       itemExtent: 36,
-      alignment: Alignment.center,
       itemBuilder: (context, index) => Center(
         child: Text(
           _lines[index].text,
