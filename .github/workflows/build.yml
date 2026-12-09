@@ -1,0 +1,131 @@
+name: Build Melody Box
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - name: Generate Android scaffold and copy source
+        shell: bash
+        run: |
+          flutter create --project-name melody_box --org com.melodybox --platforms=android app
+          cp pubspec.yaml app/pubspec.yaml
+          mkdir -p app/lib
+          cp -r lib/. app/lib/
+          python3 - <<'PY'
+          p = 'app/android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          perms = '<uses-permission android:name="android.permission.INTERNET"/>\n  <uses-permission android:name="android.permission.WAKE_LOCK"/>\n  '
+          if 'android.permission.INTERNET' not in s:
+              s = s.replace('<application', perms + '<application', 1)
+          if 'usesCleartextTraffic' not in s:
+              s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+
+      - name: Flutter pub get
+        shell: bash
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build APK
+        shell: bash
+        working-directory: app
+        run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melody-box-android
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - name: Generate Windows scaffold and copy source
+        shell: bash
+        run: |
+          flutter create --project-name melody_box --org com.melodybox --platforms=windows app
+          cp pubspec.yaml app/pubspec.yaml
+          mkdir -p app/lib
+          cp -r lib/. app/lib/
+
+      - name: Flutter pub get
+        shell: bash
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build Windows
+        shell: bash
+        working-directory: app
+        run: flutter build windows --release
+
+      - name: Package zip
+        shell: bash
+        run: |
+          cd app/build/windows/x64/runner
+          7z a -r ../../../../melody-box-windows.zip Release/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melody-box-windows
+          path: melody-box-windows.zip
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - name: Generate iOS scaffold and copy source
+        shell: bash
+        run: |
+          flutter create --project-name melody_box --org com.melodybox --platforms=ios app
+          cp pubspec.yaml app/pubspec.yaml
+          mkdir -p app/lib
+          cp -r lib/. app/lib/
+
+      - name: Flutter pub get
+        shell: bash
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build iOS without codesign
+        shell: bash
+        working-directory: app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned app
+        shell: bash
+        run: |
+          cd app/build/ios/iphoneos
+          zip -qr ../../../../melody-box-ios-unsigned.zip Runner.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melody-box-ios-unsigned
+          path: melody-box-ios-unsigned.zip
