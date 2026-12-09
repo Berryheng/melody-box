@@ -17,13 +17,36 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android scaffold and copy source
+      - name: Generate Android scaffold and prepare source
         shell: bash
         run: |
           flutter create --project-name melody_box --org com.melodybox --platforms=android app
           cp pubspec.yaml app/pubspec.yaml
           mkdir -p app/lib
           cp -r lib/. app/lib/
+          python3 - <<'PY'
+          import re, shutil
+          # Remove audiotags: its Windows CMakeArchive fails on newer CMake, and
+          # metadata has a filename fallback on all platforms anyway.
+          p='app/pubspec.yaml'; s=open(p,encoding='utf-8').read()
+          s=re.sub(r'^\s*audiotags:.*\n','',s,flags=re.M)
+          open(p,'w',encoding='utf-8').write(s)
+          p='app/lib/services/library_controller.dart'; s=open(p,encoding='utf-8').read()
+          s=s.replace("import 'package:audiotags/audiotags.dart';\n",'')
+          s=s.replace("import 'package:path_provider/path_provider.dart';\n",'')
+          a=s.find('    try {\n      final tag = await AudioTags.read(path);')
+          b=s.find('    final dir = parentPath(path);', a)
+          if a!=-1 and b!=-1:
+              s=s[:a]+s[b:]
+          open(p,'w',encoding='utf-8').write(s)
+          # Remove flutter create's default widget test (references non-existent MyApp).
+          shutil.rmtree('app/test', ignore_errors=True)
+          print('PATCH_OK audiotags_left=', 'audiotags' in open('app/pubspec.yaml',encoding='utf-8').read())
+          PY
+
+      - name: Add Android permissions
+        shell: bash
+        run: |
           python3 - <<'PY'
           p = 'app/android/app/src/main/AndroidManifest.xml'
           s = open(p, encoding='utf-8').read()
@@ -54,7 +77,7 @@ jobs:
         run: |
           set -o pipefail
           flutter build apk --release 2>&1 | tee build_out.log || {
-            grep -E "Error:|error:|isn't defined|not found|type 'void'|Target kernel" build_out.log | head -60 | while IFS= read -r line; do echo "::error::[APK] $line"; done || true
+            tail -60 build_out.log | while IFS= read -r line; do echo "::error::[APK] $line"; done || true
             exit 1
           }
 
@@ -75,13 +98,29 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Windows scaffold and copy source
+      - name: Generate Windows scaffold and prepare source
         shell: bash
         run: |
           flutter create --project-name melody_box --org com.melodybox --platforms=windows app
           cp pubspec.yaml app/pubspec.yaml
           mkdir -p app/lib
           cp -r lib/. app/lib/
+          python - <<'PY'
+          import re, shutil
+          p='app/pubspec.yaml'; s=open(p,encoding='utf-8').read()
+          s=re.sub(r'^\s*audiotags:.*\n','',s,flags=re.M)
+          open(p,'w',encoding='utf-8').write(s)
+          p='app/lib/services/library_controller.dart'; s=open(p,encoding='utf-8').read()
+          s=s.replace("import 'package:audiotags/audiotags.dart';\n",'')
+          s=s.replace("import 'package:path_provider/path_provider.dart';\n",'')
+          a=s.find('    try {\n      final tag = await AudioTags.read(path);')
+          b=s.find('    final dir = parentPath(path);', a)
+          if a!=-1 and b!=-1:
+              s=s[:a]+s[b:]
+          open(p,'w',encoding='utf-8').write(s)
+          shutil.rmtree('app/test', ignore_errors=True)
+          print('PATCH_OK audiotags_left=', 'audiotags' in open('app/pubspec.yaml',encoding='utf-8').read())
+          PY
 
       - name: Flutter pub get
         shell: bash
@@ -102,7 +141,7 @@ jobs:
         run: |
           set -o pipefail
           flutter build windows --release 2>&1 | tee build_out.log || {
-            grep -E "Error:|error:|isn't defined|not found|type 'void'|Target kernel|CMake" build_out.log | head -60 | while IFS= read -r line; do echo "::error::[WIN] $line"; done || true
+            tail -60 build_out.log | while IFS= read -r line; do echo "::error::[WIN] $line"; done || true
             exit 1
           }
 
@@ -129,13 +168,29 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate iOS scaffold and copy source
+      - name: Generate iOS scaffold and prepare source
         shell: bash
         run: |
           flutter create --project-name melody_box --org com.melodybox --platforms=ios app
           cp pubspec.yaml app/pubspec.yaml
           mkdir -p app/lib
           cp -r lib/. app/lib/
+          python3 - <<'PY'
+          import re, shutil
+          p='app/pubspec.yaml'; s=open(p,encoding='utf-8').read()
+          s=re.sub(r'^\s*audiotags:.*\n','',s,flags=re.M)
+          open(p,'w',encoding='utf-8').write(s)
+          p='app/lib/services/library_controller.dart'; s=open(p,encoding='utf-8').read()
+          s=s.replace("import 'package:audiotags/audiotags.dart';\n",'')
+          s=s.replace("import 'package:path_provider/path_provider.dart';\n",'')
+          a=s.find('    try {\n      final tag = await AudioTags.read(path);')
+          b=s.find('    final dir = parentPath(path);', a)
+          if a!=-1 and b!=-1:
+              s=s[:a]+s[b:]
+          open(p,'w',encoding='utf-8').write(s)
+          shutil.rmtree('app/test', ignore_errors=True)
+          print('PATCH_OK audiotags_left=', 'audiotags' in open('app/pubspec.yaml',encoding='utf-8').read())
+          PY
 
       - name: Flutter pub get
         shell: bash
@@ -156,7 +211,7 @@ jobs:
         run: |
           set -o pipefail
           flutter build ios --release --no-codesign 2>&1 | tee build_out.log || {
-            grep -E "Error:|error:|isn't defined|not found|type 'void'|Target kernel" build_out.log | head -60 | while IFS= read -r line; do echo "::error::[IOS] $line"; done || true
+            tail -60 build_out.log | while IFS= read -r line; do echo "::error::[IOS] $line"; done || true
             exit 1
           }
 
