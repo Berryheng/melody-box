@@ -17,6 +17,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _root = TextEditingController();
+  bool _webdavAsNas = false;
 
   @override
   void dispose() {
@@ -26,6 +27,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _password.dispose();
     _root.dispose();
     super.dispose();
+  }
+
+  void _createPlaylist() {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('新建歌单'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(hintText: '歌单名称'),
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          FilledButton(
+            onPressed: () {
+              final name = controller.text.trim();
+              if (name.isEmpty) return;
+              widget.library.createPlaylist(name);
+              Navigator.pop(context);
+            },
+            child: const Text('创建'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _addWebDav() async {
@@ -42,6 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       username: _username.text,
       password: _password.text,
       rootPath: _root.text,
+      kind: _webdavAsNas ? 'nas' : 'webdav',
     );
     _password.clear();
     if (mounted) FocusScope.of(context).unfocus();
@@ -66,9 +95,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: const Text('添加本地歌曲'),
                 ),
                 FilledButton.tonalIcon(
-                  onPressed: () => widget.library.addLocalDirectory(),
+                  onPressed: () => widget.library.addLocalDirectory(kind: 'local'),
                   icon: const Icon(Icons.folder_open),
-                  label: const Text('扫描本地/NAS目录'),
+                  label: const Text('扫描本地目录'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () => widget.library.addLocalDirectory(kind: 'nas'),
+                  icon: const Icon(Icons.dns_outlined),
+                  label: const Text('扫描 NAS 目录'),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => widget.library.refreshAllSources(),
@@ -141,6 +175,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
+            const SizedBox(height: 4),
+            SwitchListTile(
+              title: const Text('归为 NAS 来源'),
+              subtitle: const Text('开启后歌曲归属显示 N；群晖/威联通等 NAS 的 WebDAV 可开启'),
+              value: _webdavAsNas,
+              onChanged: (v) => setState(() => _webdavAsNas = v),
+            ),
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: _addWebDav,
@@ -157,18 +198,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
             else
               ...widget.library.sources.map(
                 (source) => ListTile(
-                  leading: Icon(source.type == 'webdav'
-                      ? Icons.cloud_outlined
-                      : Icons.folder_outlined),
+                  leading: Icon(source.resolvedKind == 'nas'
+                      ? Icons.dns_outlined
+                      : (source.type == 'webdav'
+                          ? Icons.cloud_outlined
+                          : Icons.folder_outlined)),
                   title: Text(source.name),
                   subtitle: Text(
-                    source.type == 'webdav'
-                        ? '${source.url}${source.rootPath == null || source.rootPath!.isEmpty ? '' : '/${source.rootPath}'}'
-                        : '本地目录',
+                    source.resolvedKind == 'nas'
+                        ? 'NAS'
+                        : (source.type == 'webdav'
+                            ? '${source.url}${source.rootPath == null || source.rootPath!.isEmpty ? '' : '/${source.rootPath}'}'
+                            : '本地目录'),
                   ),
                   trailing: IconButton(
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () => widget.library.removeSource(source.id),
+                  ),
+                ),
+              ),
+            const Divider(height: 32),
+            Text('歌单管理', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _createPlaylist,
+                  icon: const Icon(Icons.playlist_add),
+                  label: const Text('新建歌单'),
+                ),
+              ],
+            ),
+            if (widget.library.playlists.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('暂无歌单，可在播放页点「加入歌单」收藏歌曲'),
+              )
+            else
+              ...widget.library.playlists.keys.map(
+                (name) => ListTile(
+                  leading: const Icon(Icons.playlist_play),
+                  title: Text(name),
+                  subtitle: Text('${widget.library.playlists[name]?.length ?? 0} 首歌曲'),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => widget.library.deletePlaylist(name),
                   ),
                 ),
               ),
