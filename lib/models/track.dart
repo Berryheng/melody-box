@@ -12,6 +12,8 @@ class Track {
   final String? coverPath;
   final String? coverUrl;
   final Map<String, String> headers;
+  // 曲库归属：local | webdav | nas；为空时按 sourceType 推断（兼容旧数据）
+  final String sourceKind;
 
   const Track({
     required this.id,
@@ -27,11 +29,31 @@ class Track {
     this.coverPath,
     this.coverUrl,
     this.headers = const {},
+    this.sourceKind = '',
   });
 
   Duration get duration => Duration(milliseconds: durationMs);
 
   String get sourceLabel => sourceType == 'webdav' ? '网盘' : '本地';
+
+  String get resolvedKind {
+    if (sourceKind == 'nas' || sourceKind == 'webdav' || sourceKind == 'local') {
+      return sourceKind;
+    }
+    return sourceType == 'webdav' ? 'webdav' : 'local';
+  }
+
+  // 归属徽章：本地=本，网盘=网，NAS=N
+  String get originMark {
+    switch (resolvedKind) {
+      case 'nas':
+        return 'N';
+      case 'webdav':
+        return '网';
+      default:
+        return '本';
+    }
+  }
 
   Track copyWith({
     String? title,
@@ -42,6 +64,7 @@ class Track {
     String? coverPath,
     String? coverUrl,
     Map<String, String>? headers,
+    String? sourceKind,
   }) {
     return Track(
       id: id,
@@ -57,6 +80,7 @@ class Track {
       coverPath: coverPath ?? this.coverPath,
       coverUrl: coverUrl ?? this.coverUrl,
       headers: headers ?? this.headers,
+      sourceKind: sourceKind ?? this.sourceKind,
     );
   }
 
@@ -74,6 +98,7 @@ class Track {
         'coverPath': coverPath,
         'coverUrl': coverUrl,
         'headers': headers,
+        'sourceKind': sourceKind,
       };
 
   factory Track.fromJson(Map<String, dynamic> json) {
@@ -96,6 +121,7 @@ class Track {
       coverPath: json['coverPath'] as String?,
       coverUrl: json['coverUrl'] as String?,
       headers: headers,
+      sourceKind: json['sourceKind'] as String? ?? '',
     );
   }
 }
@@ -108,6 +134,8 @@ class SourceConfig {
   final String? username;
   final String? password;
   final String? rootPath;
+  // 归属类型：local | webdav | nas；为空时按 type 推断
+  final String kind;
 
   const SourceConfig({
     required this.id,
@@ -117,7 +145,13 @@ class SourceConfig {
     this.username,
     this.password,
     this.rootPath,
+    this.kind = '',
   });
+
+  String get resolvedKind {
+    if (kind == 'nas' || kind == 'webdav' || kind == 'local') return kind;
+    return type == 'webdav' ? 'webdav' : 'local';
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -127,6 +161,7 @@ class SourceConfig {
         'username': username,
         'password': password,
         'rootPath': rootPath,
+        'kind': kind,
       };
 
   factory SourceConfig.fromJson(Map<String, dynamic> json) => SourceConfig(
@@ -137,5 +172,6 @@ class SourceConfig {
         username: json['username'] as String?,
         password: json['password'] as String?,
         rootPath: json['rootPath'] as String?,
+        kind: json['kind'] as String? ?? '',
       );
 }
