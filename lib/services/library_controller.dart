@@ -133,7 +133,7 @@ class LibraryController extends ChangeNotifier {
     return Uri.file(path).toString();
   }
 
-  Future<Track> _trackFromLocalPath(String path, {String? sourceId}) async {
+  Future<Track> _trackFromLocalPath(String path, {String? sourceId, String sourceKind = 'local'}) async {
     final baseName = fileNameWithoutExtension(path);
     var title = baseName;
     var artist = '未知歌手';
@@ -176,6 +176,7 @@ class LibraryController extends ChangeNotifier {
       path: path,
       lyricsPath: lyricsPath.isEmpty ? null : lyricsPath,
       coverPath: coverPath.isEmpty ? null : coverPath,
+      sourceKind: sourceKind,
     );
   }
 
@@ -201,7 +202,7 @@ class LibraryController extends ChangeNotifier {
     }
   }
 
-  Future<void> addLocalDirectory() async {
+  Future<void> addLocalDirectory({String kind = 'local'}) async {
     try {
       if (Platform.isAndroid) {
         await addLocalFiles();
@@ -220,6 +221,7 @@ class LibraryController extends ChangeNotifier {
         id: 'local-dir-${dirPath.hashCode}',
         name: dirPath.split(RegExp(r'[\\/]')).where((e) => e.isNotEmpty).last,
         type: 'local',
+        kind: kind,
       );
       if (!sources.any((s) => s.id == source.id)) sources.add(source);
       final added = <Track>[];
@@ -228,7 +230,7 @@ class LibraryController extends ChangeNotifier {
         if (entity is! File) continue;
         final ext = entity.path.split('.').last.toLowerCase();
         if (!audioExtensions.contains(ext)) continue;
-        added.add(await _trackFromLocalPath(entity.path, sourceId: source.id));
+        added.add(await _trackFromLocalPath(entity.path, sourceId: source.id, sourceKind: source.resolvedKind));
         if (added.length >= 5000) break;
       }
       await _mergeTracks(added);
@@ -253,6 +255,7 @@ class LibraryController extends ChangeNotifier {
     String? username,
     String? password,
     String rootPath = '',
+    String kind = 'webdav',
   }) async {
     final source = SourceConfig(
       id: 'webdav-${DateTime.now().millisecondsSinceEpoch}',
@@ -262,6 +265,7 @@ class LibraryController extends ChangeNotifier {
       username: username?.trim().isEmpty == true ? null : username?.trim(),
       password: password,
       rootPath: rootPath.trim().replaceAll(RegExp(r'^/+'), ''),
+      kind: kind,
     );
     sources.add(source);
     await refreshWebDavSource(source);
@@ -292,6 +296,7 @@ class LibraryController extends ChangeNotifier {
             uri: service.fileUrl(entry.path),
             sourceType: 'webdav',
             sourceId: source.id,
+            sourceKind: source.resolvedKind,
             path: entry.path,
             coverUrl: service.fileUrl(joinPath(dir, 'cover.jpg')),
             headers: service.authHeaders,

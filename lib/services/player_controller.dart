@@ -8,6 +8,8 @@ import 'package:just_audio/just_audio.dart';
 import '../models/track.dart';
 import 'library_controller.dart';
 
+enum PlayMode { order, one, shuffle }
+
 class PlayerController extends ChangeNotifier {
   final LibraryController library;
   late final AudioPlayer _player;
@@ -17,6 +19,10 @@ class PlayerController extends ChangeNotifier {
   int? _currentIndex;
   DateTime _lastPersist = DateTime.fromMillisecondsSinceEpoch(0);
   bool _eqEnabled = true;
+
+  Timer? _sleepTimer;
+  DateTime? _sleepEndAt;
+  Duration _sleepLength = Duration.zero;
 
   PlayerController({required this.library}) {
     if (Platform.isAndroid) {
@@ -55,6 +61,16 @@ class PlayerController extends ChangeNotifier {
   bool get eqSupported => _equalizer != null;
   bool get eqEnabled => _eqEnabled;
   List<AndroidEqualizerBand> get eqBands => _eqParams?.bands ?? [];
+
+  bool get sleepActive => _sleepTimer != null && _sleepTimer!.isActive;
+  DateTime? get sleepEndAt => _sleepEndAt;
+  Duration get sleepLength => _sleepLength;
+
+  PlayMode get playMode {
+    if (_player.shuffleModeEnabled) return PlayMode.shuffle;
+    if (_player.loopMode == LoopMode.one) return PlayMode.one;
+    return PlayMode.order;
+  }
 
   void _bind() {
     _player.currentIndexStream.listen((index) {
@@ -248,6 +264,72 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setPlayMode(PlayMode mode) async {
+    switch (mode) {
+      case PlayMode.order:
+        await _player.setShuffleModeEnabled(false);
+        await _player.setLoopMode(LoopMode.all);
+        break;
+      case PlayMode.one:
+        await _player.setShuffleModeEnabled(false);
+        await _player.setLoopMode(LoopMode.one);
+        break;
+      case PlayMode.shuffle:
+        await _player.setLoopMode(LoopMode.all);
+        await _player.setShuffleModeEnabled(true);
+        break;
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  Future<void> cyclePlayMode() {
+    PlayMode next = PlayMode.order;
+    switch (playMode) {
+      case PlayMode.order:
+        next = PlayMode.one;
+        break;
+      case PlayMode.one:
+        next = PlayMode.shuffle;
+        break;
+      case PlayMode.shuffle:
+        next = PlayMode.order;
+        break;
+    }
+    return setPlayMode(next);
+  }
+
+  void startSleepTimer(Duration length) {
+    cancelSleepTimer(notify: false);
+    _sleepLength = length;
+    _sleepEndAt = DateTime.now().add(length);
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final end = _sleepEndAt;
+      if (end == null || !DateTime.now().isBefore(end)) {
+        _player.pause();
+        cancelSleepTimer();
+      } else {
+        notifyListeners();
+      }
+    });
+    notifyListeners();
+  }
+
+  void cancelSleepTimer({bool notify = true}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepEndAt = null;
+    _sleepLength = Duration.zero;
+    if (notify) notifyListeners();
+  }
+
+  Future<void> playIndex(int index) async {
+    if (index < 0 || index >= _queue.length) return;
+    await _player.seek(Duration.zero, index: index);
+    _currentIndex = index;
+    notifyListeners();
+  }
+
   Future<void> refreshEqParams() async {
     if (_equalizer == null) return;
     try {
@@ -335,6 +417,7 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _sleepTimer?.cancel();
     _player.dispose();
     super.dispose();
   }
