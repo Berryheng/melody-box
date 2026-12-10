@@ -3,7 +3,7 @@
 一套 Flutter 代码构建的跨平台音乐播放器，目标平台：**Windows / Android / iOS**。
 
 支持：
-- 本地音乐文件与本地/NAS 共享目录（Windows/macOS 可直接扫描目录；Android/iOS 通过系统文件选择器）
+- 本地音乐文件与网盘/NAS 共享目录（Windows/macOS 可直接扫描目录；Android/iOS 通过系统文件选择器）
 - WebDAV 网关（推荐用 OpenList 挂载中国移动云盘、阿里云盘、百度网盘或 NAS）
 - 播放控制、队列、歌单、搜索
 - 封面、同名 `.lrc` 歌词、播放记忆（退出后恢复上次队列与进度）
